@@ -149,7 +149,7 @@ XML / JSON / バイナリ（`bplist00`）の plist を読みます。
 | --- | --- |
 | アプリ本体（またはゆるいバンドル根）にマニフェストが無い | `missing_manifest` **error**（記号が無くても） |
 | 埋め込み framework / appex / xctest にマニフェストが無く、確定記号がある | `missing_manifest` **error** |
-| 埋め込み framework 等にマニフェストが無く、確定記号も無い | `missing_manifest` **warning** |
+| 埋め込み framework 等にマニフェストが無く、確定記号も無い | `missing_manifest` **warning**。記号が一つも無いものが 2 件以上あるときは、対象を列挙した 1 件の warning にまとめる。深刻度は warning のままなので、`--strict` では終了 1 |
 | 確定記号のカテゴリが理由付きで宣言されていない（重なる記号は、代替カテゴリも未宣言のとき） | `undeclared_api` error |
 | 参考ヒット（`UserDefaults` 単体）だけで、カテゴリが未宣言 | `possible_undeclared_api` warning |
 

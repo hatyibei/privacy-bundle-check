@@ -149,7 +149,7 @@ Rules that follow from that official list:
 | --- | --- |
 | The main app (or loose root) has no manifest | `missing_manifest` **error**, even with no symbols |
 | An embedded framework / appex / xctest has no manifest, and a confirmed symbol is present | `missing_manifest` **error** |
-| An embedded framework etc. has no manifest and no confirmed symbol | `missing_manifest` **warning** |
+| An embedded framework etc. has no manifest and no confirmed symbol | `missing_manifest` **warning**. If two or more such bundles have no symbols at all, they are reported as a single warning that lists every bundle. Severity stays warning, so `--strict` still exits 1 |
 | A confirmed symbol's category is not declared with a reason (and, for overlapping symbols, neither alternative is declared) | `undeclared_api` error |
 | Only a weak hit (bare `UserDefaults`) and the category is undeclared | `possible_undeclared_api` warning |
 

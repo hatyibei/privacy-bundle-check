@@ -1,6 +1,6 @@
 {
   "name": "privacy-bundle-check",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Check PrivacyInfo.xcprivacy in built .app / .xcarchive bundles in CI: missing or duplicate manifests, and Required Reason API symbols without an approved reason.",
   "type": "module",
   "bin": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "npm run build:cli && npm run build:action",
-    "build:cli": "esbuild src/cli.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/cli.cjs --banner:js=\"#!/usr/bin/env node\"",
+    "build:cli": "esbuild src/cli.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/cli.cjs --banner:js=\"#!/usr/bin/env node\" && chmod +x dist/cli.cjs",
     "build:action": "esbuild src/action.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.cjs",
     "test": "node --import tsx --test test/*.test.ts",
     "start": "node dist/cli.cjs",

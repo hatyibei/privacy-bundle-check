@@ -12143,6 +12143,52 @@ function judge(target, main, hasManifest, hits, declared, kind) {
   }
   return issues;
 }
+function commonParent(paths) {
+  if (paths.length === 0) return ".";
+  const split = paths.map((p) => p.split("/").filter((s) => s.length > 0));
+  const first = split[0];
+  let n = first.length;
+  for (const parts of split.slice(1)) {
+    let i = 0;
+    while (i < n && i < parts.length && parts[i] === first[i]) i++;
+    n = i;
+  }
+  if (n === 0) return ".";
+  const abs = paths[0].startsWith("/");
+  return (abs ? "/" : "") + first.slice(0, n).join("/");
+}
+function collapseQuietMissingManifests(issues) {
+  const quietIdx = [];
+  issues.forEach((i, idx) => {
+    if (i.type === "missing_manifest" && i.severity === "warning" && !(i.symbols && i.symbols.length > 0)) {
+      quietIdx.push(idx);
+    }
+  });
+  if (quietIdx.length <= 1) return issues;
+  const files = [...new Set(quietIdx.map((i) => issues[i].target))].sort();
+  const names = files.map((f) => (0, import_node_path3.basename)(f));
+  const collapsed = {
+    type: "missing_manifest",
+    severity: "warning",
+    target: commonParent(files),
+    message: `${files.length} \u500B\u306E\u57CB\u3081\u8FBC\u307F\u30D0\u30F3\u30C9\u30EB\u306B PrivacyInfo.xcprivacy \u304C\u3042\u308A\u307E\u305B\u3093\uFF08Required Reason API \u306E\u8A18\u53F7\u306F\u7121\u3044\u306E\u3067\u3001\u307E\u3068\u3081\u3066 warning\uFF09: ${names.join(", ")}`,
+    files
+  };
+  const skip = new Set(quietIdx);
+  const out = [];
+  let inserted = false;
+  issues.forEach((i, idx) => {
+    if (skip.has(idx)) {
+      if (!inserted) {
+        out.push(collapsed);
+        inserted = true;
+      }
+      return;
+    }
+    out.push(i);
+  });
+  return out;
+}
 
 // src/project-scan.ts
 var import_node_fs6 = require("node:fs");
@@ -12306,6 +12352,7 @@ function scan(inputPath, opts) {
       issues.push(...r.issues);
     }
   }
+  issues = collapseQuietMissingManifests(issues);
   issues.sort((a, b) => a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1);
   return {
     input: inputPath,

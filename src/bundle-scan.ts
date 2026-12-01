@@ -254,3 +254,56 @@ export function judge(
   return issues;
 }
 
+/** 同じ親を共有するパスの共通ディレクトリ。共有が無ければ "." */
+export function commonParent(paths: string[]): string {
+  if (paths.length === 0) return ".";
+  const split = paths.map((p) => p.split("/").filter((s) => s.length > 0));
+  const first = split[0]!;
+  let n = first.length;
+  for (const parts of split.slice(1)) {
+    let i = 0;
+    while (i < n && i < parts.length && parts[i] === first[i]) i++;
+    n = i;
+  }
+  if (n === 0) return ".";
+  const abs = paths[0]!.startsWith("/");
+  return (abs ? "/" : "") + first.slice(0, n).join("/");
+}
+
+/**
+ * 確定記号も参考ヒットも無い埋め込みバンドルの missing_manifest（warning）が
+ * 2 件以上あるとき、1 件にまとめる。深刻度は warning のまま（基準は下げない）。
+ * 参考ヒットだけの warning や、本体・確定記号ありの error はまとめない。
+ */
+export function collapseQuietMissingManifests(issues: Issue[]): Issue[] {
+  const quietIdx: number[] = [];
+  issues.forEach((i, idx) => {
+    if (i.type === "missing_manifest" && i.severity === "warning" && !(i.symbols && i.symbols.length > 0)) {
+      quietIdx.push(idx);
+    }
+  });
+  if (quietIdx.length <= 1) return issues;
+  const files = [...new Set(quietIdx.map((i) => issues[i]!.target))].sort();
+  const names = files.map((f) => basename(f));
+  const collapsed: Issue = {
+    type: "missing_manifest",
+    severity: "warning",
+    target: commonParent(files),
+    message: `${files.length} 個の埋め込みバンドルに PrivacyInfo.xcprivacy がありません（Required Reason API の記号は無いので、まとめて warning）: ${names.join(", ")}`,
+    files,
+  };
+  const skip = new Set(quietIdx);
+  const out: Issue[] = [];
+  let inserted = false;
+  issues.forEach((i, idx) => {
+    if (skip.has(idx)) {
+      if (!inserted) {
+        out.push(collapsed);
+        inserted = true;
+      }
+      return;
+    }
+    out.push(i);
+  });
+  return out;
+}

@@ -9,6 +9,7 @@ import type { SymbolHit } from "../src/types.ts";
 import { validateManifest, parseManifestFile } from "../src/manifest.ts";
 import { CATALOG, REASON_TO_CATEGORY } from "../src/required-reason-apis.ts";
 import { scan } from "../src/scan.ts";
+import { collapseQuietMissingManifests, commonParent } from "../src/bundle-scan.ts";
 import { C, fakeBinary, run, tmp, write, xcprivacy } from "./helpers.ts";
 
 const bin = (text: string) => findSymbols(text, binaryMatchers()).map((m) => m.symbol).sort();
@@ -494,4 +495,78 @@ test("nm 失敗時: 従来どおり strings の stat は confirmed（見逃し�
   assert.equal(hits.length, 1);
   assert.equal(hits[0]!.symbol, "stat");
   assert.equal(hits[0]!.confidence, "confirmed");
+});
+
+
+test("記号の無い埋め込み framework の missing_manifest が複数なら 1 件の warning にまとめる", () => {
+  const d = tmp();
+  const a = app(d);
+  write(join(a, "Frameworks/QuietA.framework/QuietA"), fakeBinary(["_main"]));
+  write(join(a, "Frameworks/QuietB.framework/QuietB"), fakeBinary(["_main"]));
+  write(join(a, "Frameworks/QuietC.framework/QuietC"), fakeBinary(["_main"]));
+  write(join(a, "PlugIns/Loud.appex/Loud"), fakeBinary(["_statvfs"]));
+  const r = scan(d, opts);
+  const missing = r.issues.filter((i) => i.type === "missing_manifest");
+  const quiet = missing.find((i) => i.severity === "warning")!;
+  const loud = missing.find((i) => i.severity === "error")!;
+  assert.equal(missing.length, 2);
+  assert.equal(r.summary.errors, 1);
+  assert.equal(r.summary.warnings, 1);
+  assert.equal(loud.target.endsWith("Loud.appex"), true);
+  assert.deepEqual(quiet.files, [
+    "My.app/Frameworks/QuietA.framework",
+    "My.app/Frameworks/QuietB.framework",
+    "My.app/Frameworks/QuietC.framework",
+  ]);
+  assert.equal(quiet.target, "My.app/Frameworks");
+  assert.match(quiet.message, /3 個の埋め込みバンドル/);
+  assert.match(quiet.message, /QuietA\.framework, QuietB\.framework, QuietC\.framework/);
+  // 基準は下げない: --strict ではまとめた warning でも終了 1
+  assert.equal(run(["scan", d, "--strict"]).code, 1);
+  assert.equal(run(["scan", d]).code, 1); // loud error
+});
+
+test("記号の無い埋め込み framework が 1 つだけなら、従来どおり個別の warning のまま", () => {
+  const d = tmp();
+  const a = app(d);
+  write(join(a, "Frameworks/Quiet.framework/Quiet"), fakeBinary(["_main"]));
+  const r = scan(d, opts);
+  const quiet = r.issues.find((i) => i.type === "missing_manifest")!;
+  assert.equal(r.issues.length, 1);
+  assert.equal(quiet.severity, "warning");
+  assert.equal(quiet.target.endsWith("Quiet.framework"), true);
+  assert.equal(quiet.files, undefined);
+  assert.match(quiet.message, /記号の無い埋め込みバンドルなので warning/);
+});
+
+test("参考ヒットだけの missing_manifest は、記号無しのまとめに入れない", () => {
+  const d = tmp();
+  const a = app(d);
+  write(join(a, "Frameworks/QuietA.framework/QuietA"), fakeBinary(["_main"]));
+  write(join(a, "Frameworks/QuietB.framework/QuietB"), fakeBinary(["_main"]));
+  write(join(a, "Frameworks/WeakOnly.framework/WeakOnly"), fakeBinary(["UserDefaults"]));
+  const r = scan(d, opts);
+  const warns = r.issues.filter((i) => i.severity === "warning");
+  assert.equal(r.summary.warnings, 2);
+  const grouped = warns.find((i) => i.files && i.files.length === 2)!;
+  const weak = warns.find((i) => i.target.endsWith("WeakOnly.framework"))!;
+  assert.deepEqual(grouped.files, [
+    "My.app/Frameworks/QuietA.framework",
+    "My.app/Frameworks/QuietB.framework",
+  ]);
+  assert.equal(weak.type, "missing_manifest");
+  assert.deepEqual(weak.symbols, ["UserDefaults"]);
+  assert.match(weak.message, /参考ヒット/);
+});
+
+test("collapseQuietMissingManifests / commonParent: 1 件はそのまま、0 件は空", () => {
+  assert.equal(commonParent([]), ".");
+  assert.equal(commonParent(["Foo.framework", "Bar.framework"]), ".");
+  assert.equal(commonParent(["App.app/Frameworks/A.framework", "App.app/Frameworks/B.framework"]), "App.app/Frameworks");
+  const one = collapseQuietMissingManifests([
+    { type: "missing_manifest", severity: "warning", target: "A.framework", message: "x" },
+  ]);
+  assert.equal(one.length, 1);
+  assert.equal(one[0]!.target, "A.framework");
+  assert.deepEqual(collapseQuietMissingManifests([]), []);
 });

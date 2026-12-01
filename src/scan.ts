@@ -1,7 +1,7 @@
 import { basename, dirname, extname, relative, resolve } from "node:path";
 import { existsSync, statSync } from "node:fs";
 import { resolveRoots, InputError } from "./discover.ts";
-import { scanBundleRoot } from "./bundle-scan.ts";
+import { collapseQuietMissingManifests, scanBundleRoot } from "./bundle-scan.ts";
 import { scanProject } from "./project-scan.ts";
 import { detectTools } from "./strings.ts";
 import type { BundleReport, Issue, ScanResult } from "./types.ts";
@@ -36,6 +36,7 @@ export function scan(inputPath: string, opts: ScanOptions): ScanResult {
       issues.push(...r.issues);
     }
   }
+  issues = collapseQuietMissingManifests(issues);
   issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
   return {
     input: inputPath,
